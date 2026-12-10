@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  unix:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: vet
+        run: go vet ./...
+      - name: no external dependencies
+        run: |
+          test -z "$(go list -m all | grep -v '^waypoint' )" || {
+            echo "go.mod must stay free of external modules"; go list -m all; exit 1; }
+      - name: tests (real git, real go test invariants)
+        run: go test -race -count=1 ./...
+      - name: install and smoke
+        run: |
+          go install ./cmd/wp
+          "$(go env GOPATH)/bin/wp" version
+          git init -q -b main smoke && cd smoke
+          git config user.name ci && git config user.email ci@example.invalid
+          echo hello > a.txt && git add -A && git commit -qm base
+          "$(go env GOPATH)/bin/wp" init
+          id=$("$(go env GOPATH)/bin/wp" add "keep the file" --invariant "test -f a.txt" | head -1 | cut -d' ' -f1)
+          "$(go env GOPATH)/bin/wp" status
+          "$(go env GOPATH)/bin/wp" start "$id"
+          "$(go env GOPATH)/bin/wp" verify "$id"
+          "$(go env GOPATH)/bin/wp" merge
+
+  windows:
+    # Compiles the //go:build !unix fallbacks: the shell runner and the journal lock have a
+    # different implementation there, so the build must stay green even without sh or flock.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: build
+        run: go build ./...
+      - name: vet
+        run: go vet ./...

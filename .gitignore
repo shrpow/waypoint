@@ -1,0 +1,14 @@
+/wp
+/bin/
+*.test
+*.out
+
+# wp: local state of this repository — the journal, the stream selection, the generated contract
+# and the worktrees. None of it is published with the code.
+.waypoint/
+
+# Planning documents are written for the maintainer and stay out of the repository.
+/PLAN.md
+/SPEC.md
+/proposal.md
+/CHANGELOG.md
